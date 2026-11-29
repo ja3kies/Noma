@@ -33,9 +33,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
     buildFeatures {
         compose = true
     }
@@ -46,9 +43,14 @@ android {
     }
 }
 
+kotlin.compilerOptions {
+    jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+}
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2025.12.00")
     implementation(composeBom)
+    implementation("com.swmansion.enriched.markdown:compose:0.3.0")
     androidTestImplementation(composeBom)
 
     implementation("androidx.core:core-ktx:1.17.0")

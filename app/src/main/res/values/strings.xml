@@ -177,4 +177,5 @@
     <string name="theme_material_you">Material You</string>
     <string name="theme_accent_white">Accent and White</string>
     <string name="match_position">%1$d of %2$d</string>
+    <string name="markdown_preview">Preview</string>
 </resources>

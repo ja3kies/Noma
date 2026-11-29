@@ -114,6 +114,23 @@ class NomaUiTest {
     }
 
 
+    @Test fun markdownPreviewPreservesSourceAndSelection() {
+        val body = "# Heading\n\nA **bold** word."
+        val note = Note("preview", "Markdown draft", body, false, 1L, 2L)
+        val repo = FakeRepository(listOf(note))
+        val model = NotesViewModel(repo, NotesService(repo))
+        compose.setContent { NomaTheme { NomaApp(model) } }
+        compose.onNodeWithText(note.title).performClick()
+        val input = compose.onNodeWithTag("noma_body_input")
+        val selection = TextRange(2, 9)
+        input.performClick().performTextInputSelection(selection)
+        compose.onNodeWithText(compose.activity.getString(dev.juuri.noma.R.string.markdown_preview)).performClick()
+        compose.onNodeWithText(compose.activity.getString(dev.juuri.noma.R.string.close)).performClick()
+        val state = input.fetchSemanticsNode().config
+        assertEquals(body, state[SemanticsProperties.EditableText].text)
+        assertEquals(selection, state[SemanticsProperties.TextSelectionRange])
+    }
+
     @Test fun longEditorDocumentIsNotCopiedIntoAndroidSavedInstanceState() {
         // The active document already lives in NotesViewModel and the database.
         // Only caret/selection metadata belongs in Android's saved-state Bundle:
