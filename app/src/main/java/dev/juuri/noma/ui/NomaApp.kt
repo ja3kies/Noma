@@ -1614,6 +1614,7 @@ private fun NoteEditorScreen(
     snackbar: SnackbarHostState,
     expanded: Boolean
 ) {
+    var previewOpen by rememberSaveable(note.id) { mutableStateOf(false) }
     var confirmDelete by rememberSaveable(note.id) { mutableStateOf(false) }
     var menuExpanded by remember(note.id) { mutableStateOf(false) }
     var confirmDiscard by rememberSaveable(note.id) { mutableStateOf(false) }
@@ -1730,6 +1731,23 @@ private fun NoteEditorScreen(
             titleFocus.requestFocus()
             keyboard?.show()
         }
+    }
+    if (previewOpen) {
+        AlertDialog(
+            onDismissRequest = { previewOpen = false },
+            title = { Text(note.title.ifBlank { stringResource(R.string.markdown_preview) }) },
+            text = {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                    com.swmansion.enriched.markdown.compose.EnrichedMarkdownText(
+                        markdown = currentBody.text,
+                        taskListToggleEnabled = false
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { previewOpen = false }) { Text(stringResource(R.string.close)) }
+            }
+        )
     }
     if (confirmDelete) {
         DeleteConfirmation(
@@ -1987,6 +2005,11 @@ private fun NoteEditorScreen(
                         }
                     },
                     actions = {
+                        if (currentBody.text.isNotBlank()) {
+                            TextButton(onClick = { keyboard?.hide(); previewOpen = true }) {
+                                Text(stringResource(R.string.markdown_preview))
+                            }
+                        }
                         Box {
                             IconButton(
                                 onClick = { menuExpanded = true },
