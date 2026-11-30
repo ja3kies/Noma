@@ -2602,11 +2602,9 @@ private fun WidgetStyleDialog(
                                     )
                                     Text(
                                         stringResource(R.string.shortcut_new_note),
+                                        modifier = Modifier.weight(1f),
                                         color = previewText,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontSize = 11.sp,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
+                                        style = MaterialTheme.typography.labelSmall
                                     )
                                 }
                             }
