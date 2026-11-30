@@ -125,7 +125,9 @@ class NomaUiTest {
         val selection = TextRange(2, 9)
         input.performClick().performTextInputSelection(selection)
         compose.onNodeWithText(compose.activity.getString(dev.juuri.noma.R.string.markdown_preview)).performClick()
-        compose.onNodeWithText(compose.activity.getString(dev.juuri.noma.R.string.close)).performClick()
+        compose.onNodeWithTag("noma_markdown_preview_content").assertIsDisplayed()
+        compose.onNodeWithContentDescription(compose.activity.getString(dev.juuri.noma.R.string.close)).performClick()
+        compose.onNodeWithTag("noma_markdown_preview_content").assertDoesNotExist()
         val state = input.fetchSemanticsNode().config
         assertEquals(body, state[SemanticsProperties.EditableText].text)
         assertEquals(selection, state[SemanticsProperties.TextSelectionRange])
