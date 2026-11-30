@@ -1733,21 +1733,52 @@ private fun NoteEditorScreen(
         }
     }
     if (previewOpen) {
-        AlertDialog(
+        Dialog(
             onDismissRequest = { previewOpen = false },
-            title = { Text(note.title.ifBlank { stringResource(R.string.markdown_preview) }) },
-            text = {
-                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                    com.swmansion.enriched.markdown.compose.EnrichedMarkdownText(
-                        markdown = currentBody.text,
-                        taskListToggleEnabled = false
-                    )
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                Scaffold(
+                    contentWindowInsets = WindowInsets.safeDrawing,
+                    topBar = {
+                        TopAppBar(
+                            title = {
+                                Text(
+                                    note.title.ifBlank { stringResource(R.string.markdown_preview) },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            navigationIcon = {
+                                IconButton(onClick = { previewOpen = false }) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = stringResource(R.string.close)
+                                    )
+                                }
+                            }
+                        )
+                    }
+                ) { padding ->
+                    Box(
+                        Modifier.fillMaxSize().padding(padding),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        Column(
+                            Modifier.widthIn(max = 760.dp).fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(NomaSpacing.comfortable)
+                                .testTag("noma_markdown_preview_content")
+                        ) {
+                            com.swmansion.enriched.markdown.compose.EnrichedMarkdownText(
+                                markdown = currentBody.text,
+                                taskListToggleEnabled = false
+                            )
+                        }
+                    }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { previewOpen = false }) { Text(stringResource(R.string.close)) }
             }
-        )
+        }
     }
     if (confirmDelete) {
         DeleteConfirmation(
@@ -2519,7 +2550,7 @@ private fun WidgetStyleDialog(
                                 role = Role.RadioButton,
                                 onClick = { onSelect(style) }
                             )
-                            .padding(horizontal = NomaSpacing.medium),
+                            .padding(horizontal = NomaSpacing.medium, vertical = NomaSpacing.small),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         val previewBrush = when (style) {
@@ -2547,38 +2578,41 @@ private fun WidgetStyleDialog(
                             NomaWidgetStyle.FROSTED_GREEN -> R.color.noma_widget_frosted_text
                             NomaWidgetStyle.LIQUID_GLASS -> R.color.noma_widget_glass_text
                         })
-                        Box(
-                            modifier = Modifier.size(width = if (compactPreview) 76.dp else 116.dp, height = 36.dp)
-                                .background(previewBrush, RoundedCornerShape(15.dp))
-                                .border(1.dp, previewOutline, RoundedCornerShape(15.dp))
-                                .then(if (style == NomaWidgetStyle.LIQUID_GLASS)
-                                    Modifier.padding(1.dp).border(1.dp,
-                                        colorResource(R.color.noma_widget_glass_stroke), RoundedCornerShape(14.dp))
-                                    else Modifier)
-                                .testTag("noma_widget_preview_${style.name}"),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            Row(
-                                Modifier.fillMaxSize().padding(horizontal = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        val widgetPreview: @Composable () -> Unit = {
+                            Box(
+                                modifier = Modifier.widthIn(max = 144.dp).fillMaxWidth().heightIn(min = 36.dp)
+                                    .background(previewBrush, RoundedCornerShape(15.dp))
+                                    .border(1.dp, previewOutline, RoundedCornerShape(15.dp))
+                                    .then(if (style == NomaWidgetStyle.LIQUID_GLASS)
+                                        Modifier.padding(1.dp).border(1.dp,
+                                            colorResource(R.color.noma_widget_glass_stroke), RoundedCornerShape(14.dp))
+                                        else Modifier)
+                                    .testTag("noma_widget_preview_${style.name}"),
+                                contentAlignment = Alignment.CenterStart
                             ) {
-                                Image(
-                                    painter = painterResource(R.drawable.noma_launcher_foreground),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(23.dp)
-                                )
-                                Text(
-                                    stringResource(R.string.shortcut_new_note),
-                                    color = previewText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Image(
+                                        painter = painterResource(R.drawable.noma_launcher_foreground),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(23.dp)
+                                    )
+                                    Text(
+                                        stringResource(R.string.shortcut_new_note),
+                                        modifier = Modifier.weight(1f),
+                                        color = previewText,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
                             }
                         }
-                        Spacer(Modifier.width(NomaSpacing.small))
+                        if (!compactPreview) {
+                            Box(Modifier.width(116.dp)) { widgetPreview() }
+                            Spacer(Modifier.width(NomaSpacing.small))
+                        }
                         Column(Modifier.weight(1f)) {
                             Text(
                                 stringResource(label),
@@ -2596,6 +2630,10 @@ private fun WidgetStyleDialog(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            if (compactPreview) {
+                                Spacer(Modifier.height(NomaSpacing.small))
+                                widgetPreview()
+                            }
                         }
                         RadioButton(selected = isSelected, onClick = null)
                     }
