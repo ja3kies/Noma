@@ -1302,12 +1302,25 @@ private fun BottomSearchPill(
             enter = expandHorizontally() + fadeIn(),
             exit = shrinkHorizontally() + fadeOut()
         ) {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                    .testTag("noma_search_dismiss")
-            ) {
-                Text(stringResource(R.string.cancel))
+            if (LocalDensity.current.fontScale >= 1.5f) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(NomaSpacing.touchTarget)
+                        .testTag("noma_search_dismiss")
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.noma_huge_arrow_left),
+                        contentDescription = stringResource(R.string.cancel)
+                    )
+                }
+            } else {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.defaultMinSize(minHeight = NomaSpacing.touchTarget)
+                        .testTag("noma_search_dismiss")
+                ) {
+                    Text(stringResource(R.string.cancel))
+                }
             }
         }
     }
@@ -2539,7 +2552,7 @@ private fun WidgetStyleDialog(
                         animationSpec = tween(NomaMotion.standard),
                         label = "nomaWidgetChoiceStroke"
                     )
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth()
                             .padding(vertical = NomaSpacing.tiny)
                             .background(choiceColor, RoundedCornerShape(20.dp))
@@ -2551,7 +2564,7 @@ private fun WidgetStyleDialog(
                                 onClick = { onSelect(style) }
                             )
                             .padding(horizontal = NomaSpacing.medium, vertical = NomaSpacing.small),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(NomaSpacing.tiny)
                     ) {
                         val previewBrush = when (style) {
                             NomaWidgetStyle.MATERIAL_YOU -> SolidColor(
@@ -2609,11 +2622,20 @@ private fun WidgetStyleDialog(
                                 }
                             }
                         }
-                        if (!compactPreview) {
-                            Box(Modifier.width(116.dp)) { widgetPreview() }
-                            Spacer(Modifier.width(NomaSpacing.small))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(Modifier.width(if (compactPreview) 136.dp else 116.dp)) {
+                                widgetPreview()
+                            }
+                            Spacer(Modifier.weight(1f))
+                            RadioButton(selected = isSelected, onClick = null)
                         }
-                        Column(Modifier.weight(1f)) {
+                        Column(
+                            Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(NomaSpacing.tiny)
+                        ) {
                             Text(
                                 stringResource(label),
                                 style = MaterialTheme.typography.bodyLarge,
@@ -2630,12 +2652,7 @@ private fun WidgetStyleDialog(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            if (compactPreview) {
-                                Spacer(Modifier.height(NomaSpacing.small))
-                                widgetPreview()
-                            }
                         }
-                        RadioButton(selected = isSelected, onClick = null)
                     }
                 }
                 Spacer(Modifier.height(NomaSpacing.small))
