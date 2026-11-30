@@ -1733,21 +1733,52 @@ private fun NoteEditorScreen(
         }
     }
     if (previewOpen) {
-        AlertDialog(
+        Dialog(
             onDismissRequest = { previewOpen = false },
-            title = { Text(note.title.ifBlank { stringResource(R.string.markdown_preview) }) },
-            text = {
-                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                    com.swmansion.enriched.markdown.compose.EnrichedMarkdownText(
-                        markdown = currentBody.text,
-                        taskListToggleEnabled = false
-                    )
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                Scaffold(
+                    contentWindowInsets = WindowInsets.safeDrawing,
+                    topBar = {
+                        TopAppBar(
+                            title = {
+                                Text(
+                                    note.title.ifBlank { stringResource(R.string.markdown_preview) },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            navigationIcon = {
+                                IconButton(onClick = { previewOpen = false }) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = stringResource(R.string.close)
+                                    )
+                                }
+                            }
+                        )
+                    }
+                ) { padding ->
+                    Box(
+                        Modifier.fillMaxSize().padding(padding),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        Column(
+                            Modifier.widthIn(max = 760.dp).fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(NomaSpacing.comfortable)
+                                .testTag("noma_markdown_preview_content")
+                        ) {
+                            com.swmansion.enriched.markdown.compose.EnrichedMarkdownText(
+                                markdown = currentBody.text,
+                                taskListToggleEnabled = false
+                            )
+                        }
+                    }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { previewOpen = false }) { Text(stringResource(R.string.close)) }
             }
-        )
+        }
     }
     if (confirmDelete) {
         DeleteConfirmation(
