@@ -9,6 +9,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import android.view.WindowManager
 import android.content.Context
 import android.view.inputmethod.InputMethodManager
@@ -75,10 +76,10 @@ class NomaUiTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Before fun matchProductionKeyboardResizeMode() {
-        // Noma's MainActivity is adjustResize. The default Compose test host
-        // otherwise pans the full-height window when Gboard appears, moving
-        // the sticky save status and Retry button outside the visible viewport.
+        // Match MainActivity so Compose receives the native IME insets instead
+        // of a fitted test decor consuming them before the content sees them.
         compose.runOnUiThread {
+            compose.activity.enableEdgeToEdge()
             compose.activity.window.setSoftInputMode(
                 WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
             )
