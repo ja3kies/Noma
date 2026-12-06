@@ -156,7 +156,6 @@
     <string name="no_search_matches">No matches found</string>
     <string name="find_replace_close">Close search</string>
     <string name="library_title">My notes</string>
-    <string name="library_subtitle">A quiet space for your ideas</string>
     <string name="all_notes_filter">All notes</string>
     <string name="note_preview_label">Note preview</string>
     <string name="last_edited_at">Edited %1$s</string>
@@ -178,4 +177,5 @@
     <string name="theme_accent_white">Accent and White</string>
     <string name="match_position">%1$d of %2$d</string>
     <string name="markdown_preview">Preview</string>
+    <string name="search_active_notes">Search active notes</string>
 </resources>

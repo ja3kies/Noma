@@ -86,6 +86,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.Unarchive
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -565,6 +566,11 @@ private fun NotesListScreen(
         pluralStringResource(R.plurals.search_results_total, count, count)
     } else null
 
+    val libraryCountLabel = if (snapshot is NotesSnapshot.Ready && query.isBlank()) {
+        val count = filteredNotes?.size ?: 0
+        pluralStringResource(R.plurals.note_total, count, count)
+    } else null
+
     var deleting by remember { mutableStateOf<Note?>(null) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var showAppearance by rememberSaveable { mutableStateOf(false) }
@@ -659,6 +665,7 @@ private fun NotesListScreen(
                     .padding(horizontal = NomaSpacing.comfortable, vertical = NomaSpacing.small),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                // Keep recovery reachable even while the keyboard obscures the list.
                 // Keep recovery reachable even while the keyboard obscures the list.
                 if (snapshot is NotesSnapshot.Ready &&
                     filteredNotes.isNullOrEmpty() &&
@@ -844,19 +851,20 @@ private fun NotesListScreen(
                             else stringResource(R.string.library_title),
                             style = MaterialTheme.typography.headlineLarge,
                             color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.semantics { heading() }
                         )
                         AnimatedVisibility(
-                            visible = !isDeepInList && !imeVisible,
+                            visible = libraryCountLabel != null && !isDeepInList && !imeVisible,
                             enter = fadeIn(tween(NomaMotion.standard)) + expandVertically(),
                             exit = fadeOut(tween(NomaMotion.standard)) + shrinkVertically()
                         ) {
                             Text(
-                                stringResource(R.string.library_subtitle),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                libraryCountLabel.orEmpty(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("noma_library_count")
                             )
                         }
                     }
@@ -881,7 +889,7 @@ private fun NotesListScreen(
                         }
                     )
                 }
-                Spacer(Modifier.height(NomaSpacing.medium))
+                Spacer(Modifier.height(NomaSpacing.small))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth().selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(NomaSpacing.tiny),
@@ -998,24 +1006,7 @@ private fun NotesListScreen(
                         }
                     }
                 }
-                if (snapshot is NotesSnapshot.Ready) {
-                    val count = remember(snapshot, archivedOnly) {
-                        (snapshot as NotesSnapshot.Ready).entries.count {
-                            it.isArchived == archivedOnly
-                        }
-                    }
-                    val filteredCount = filteredNotes?.size ?: 0
-                    if (query.isBlank()) {
-                        Text(
-                            text = if (pinnedOnly)
-                                pluralStringResource(R.plurals.search_results_total, filteredCount, filteredCount)
-                            else pluralStringResource(R.plurals.note_total, count, count),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                        )
-                    }
-                }
+
             }
 
             when (val state = snapshot) {
@@ -1089,6 +1080,20 @@ private fun NotesListScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
                             )
+                            if (query.isNotBlank() && (pinnedOnly || archivedOnly)) {
+                                Spacer(Modifier.height(NomaSpacing.comfortable))
+                                OutlinedButton(
+                                    onClick = {
+                                        // Broaden the scope without clearing the typed search.
+                                        if (archivedOnly) viewModel.toggleArchiveView()
+                                        else viewModel.togglePinnedOnly()
+                                    },
+                                    modifier = Modifier.defaultMinSize(minHeight = NomaSpacing.touchTarget)
+                                        .testTag("noma_expand_search")
+                                ) {
+                                    Text(stringResource(R.string.search_active_notes), textAlign = TextAlign.Center)
+                                }
+                            }
                         }
                     } else {
                         val animateListItems = shouldAnimateNomaListItems(visible.size)
@@ -1988,7 +1993,7 @@ private fun NoteEditorScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Surface(
-                    modifier = Modifier.widthIn(max = 256.dp).fillMaxWidth()
+                    modifier = Modifier.widthIn(max = if (keyboardVisible) 256.dp else 192.dp).fillMaxWidth()
                         .testTag("noma_editor_dock"),
                     shape = RoundedCornerShape(28.dp),
                     color = dockColor,
@@ -2028,14 +2033,15 @@ private fun NoteEditorScreen(
                             },
                             modifier = Modifier.testTag("noma_editor_bullet")
                         )
-                        EditorToolButton(
-                            icon = R.drawable.noma_huge_arrow_left,
-                            iconModifier = Modifier.graphicsLayer(rotationZ = -90f),
-                            description = stringResource(R.string.hide_keyboard),
-                            enabled = keyboardVisible,
-                            onClick = { keyboard?.hide() },
-                            modifier = Modifier.testTag("noma_editor_hide_keyboard")
-                        )
+                        if (keyboardVisible) {
+                            EditorToolButton(
+                                icon = R.drawable.noma_huge_arrow_left,
+                                iconModifier = Modifier.graphicsLayer(rotationZ = -90f),
+                                description = stringResource(R.string.hide_keyboard),
+                                onClick = { keyboard?.hide() },
+                                modifier = Modifier.testTag("noma_editor_hide_keyboard")
+                            )
+                        }
                     }
                 }
             }
@@ -2068,8 +2074,15 @@ private fun NoteEditorScreen(
                     },
                     actions = {
                         if (currentBody.text.isNotBlank()) {
-                            TextButton(onClick = { keyboard?.hide(); previewOpen = true }) {
-                                Text(stringResource(R.string.markdown_preview))
+                            IconButton(
+                                onClick = { keyboard?.hide(); previewOpen = true },
+                                modifier = Modifier.size(NomaSpacing.touchTarget)
+                                    .testTag("noma_editor_preview")
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Visibility,
+                                    contentDescription = stringResource(R.string.markdown_preview)
+                                )
                             }
                         }
                         Box {

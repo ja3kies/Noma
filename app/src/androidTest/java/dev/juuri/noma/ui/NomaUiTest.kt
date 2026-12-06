@@ -29,6 +29,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
@@ -53,6 +55,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import android.graphics.Bitmap
@@ -123,8 +126,10 @@ class NomaUiTest {
         compose.onNodeWithText(note.title).performClick()
         val input = compose.onNodeWithTag("noma_body_input")
         val selection = TextRange(2, 9)
+        compose.onNodeWithTag("noma_editor_hide_keyboard").assertDoesNotExist()
         input.performClick().performTextInputSelection(selection)
-        compose.onNodeWithText(compose.activity.getString(dev.juuri.noma.R.string.markdown_preview)).performClick()
+        compose.onNodeWithTag("noma_editor_preview")
+            .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
         compose.onNodeWithTag("noma_markdown_preview_content").assertIsDisplayed()
         compose.onNodeWithContentDescription(compose.activity.getString(dev.juuri.noma.R.string.close)).performClick()
         compose.onNodeWithTag("noma_markdown_preview_content").assertDoesNotExist()
@@ -1796,6 +1801,25 @@ class NomaUiTest {
         compose.onNodeWithTag("noma_search_pill").assertIsDisplayed()
     }
 
+    @Test fun broadeningEmptyScopedSearchKeepsQueryAndShowsMatchingNotes() {
+        val notes = listOf(Note("active", "Grocery list", "Oats", false, 1L, 2L))
+        val repo = FakeRepository(notes)
+        val model = NotesViewModel(repo, NotesService(repo))
+        model.togglePinnedOnly()
+        model.onQueryChange("Grocery")
+        compose.setContent { NomaTheme { NomaApp(model) } }
+
+        val widen = compose.onNodeWithTag("noma_expand_search")
+        widen.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithTag("noma_note_active").assertIsDisplayed()
+        compose.onNodeWithTag("noma_expand_search").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals("Grocery", model.query.value)
+            assertFalse(model.pinnedOnly.value)
+            assertFalse(model.archivedOnly.value)
+        }
+    }
+
     @Test fun filtersAndQueryCanBeResetTogetherWithoutRemovingSearch() {
         val repo = FakeRepository()
         val model = NotesViewModel(repo, NotesService(repo))
@@ -2114,23 +2138,22 @@ class NomaUiTest {
         }
     }
 
-    @Test fun scrollingContractsHeaderAndRestoresTaglineAtTop() {
+    @Test fun scrollingContractsHeaderAndRestoresNoteCountAtTop() {
         val notes = (0 until 20).map {
             Note("header-" + it, "Letter " + it, "Body", false, 1L, it.toLong())
         }
         val repo = FakeRepository(notes)
         val model = NotesViewModel(repo, NotesService(repo))
         compose.setContent { NomaTheme { NomaApp(model) } }
-        val subtitle = androidx.test.platform.app.InstrumentationRegistry
-            .getInstrumentation().targetContext.getString(dev.juuri.noma.R.string.library_subtitle)
-        compose.onNodeWithText(subtitle).assertExists()
+        compose.onNodeWithTag("noma_library_count").assertIsDisplayed()
+        compose.onNodeWithText("20 notes").assertExists()
         compose.onNodeWithTag("noma_note_list").performScrollToIndex(14)
         compose.waitUntil(5_000) {
-            compose.onAllNodesWithText(subtitle).fetchSemanticsNodes().isEmpty()
+            compose.onAllNodesWithTag("noma_library_count").fetchSemanticsNodes().isEmpty()
         }
         compose.onNodeWithTag("noma_scroll_to_top").performClick()
         compose.waitUntil(10_000) {
-            compose.onAllNodesWithText(subtitle).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("noma_library_count").fetchSemanticsNodes().isNotEmpty()
         }
     }
 
