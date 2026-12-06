@@ -608,6 +608,30 @@ class NomaUiTest {
         }
     }
 
+    @Test fun enlargedNoteTitleWrapsWithoutHidingItsDistinguishingWords() {
+        val note = Note("large-card-title", "Budget du projet : lundi", "Prévoir les dépenses.", true, 1L, 2L)
+        val repo = FakeRepository(listOf(note))
+        val model = NotesViewModel(repo, NotesService(repo))
+        compose.setContent {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides
+                    androidx.compose.ui.unit.Density(density.density, 2f)
+            ) {
+                androidx.compose.foundation.layout.Box(Modifier.width(360.dp)) {
+                    NomaTheme { NomaApp(model) }
+                }
+            }
+        }
+        val title = compose.onNodeWithText(note.title, useUnmergedTree = true)
+        val layouts = mutableListOf<TextLayoutResult>()
+        title.assertIsDisplayed().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(2, layouts.single().lineCount)
+        assertFalse(layouts.single().isLineEllipsized(1))
+        compose.onNodeWithTag("noma_note_actions_${note.id}")
+            .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).assertIsDisplayed()
+    }
+
     @Test fun libraryControlsFit360Dp() = assertLibraryViewport(360)
     @Test fun libraryControlsFit393Dp() = assertLibraryViewport(393)
     @Test fun libraryControlsFit412Dp() = assertLibraryViewport(412)

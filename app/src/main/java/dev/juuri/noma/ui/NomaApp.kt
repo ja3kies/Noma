@@ -1467,7 +1467,7 @@ private fun NoteCard(
             Column(Modifier.weight(1f)) {
                 Text(
                     text = highlightMatches(title, query),
-                    maxLines = 1,
+                    maxLines = if (LocalDensity.current.fontScale >= 1.5f) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
