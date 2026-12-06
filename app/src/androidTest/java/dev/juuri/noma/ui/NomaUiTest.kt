@@ -630,7 +630,9 @@ class NomaUiTest {
     }
 
     @Test fun enlargedNoteTitleWrapsWithoutHidingItsDistinguishingWords() {
-        val note = Note("large-card-title", "Budget du projet : lundi", "Prévoir les dépenses.", true, 1L, 2L)
+        // The Actions menu now lives in the footer. Use a title longer than
+        // the wider first line, so this still exercises wrapping at 200%.
+        val note = Note("large-card-title", "Budget du projet : lundi et mardi matin", "Prévoir les dépenses.", true, 1L, 2L)
         val repo = FakeRepository(listOf(note))
         val model = NotesViewModel(repo, NotesService(repo))
         compose.setContent {
@@ -649,6 +651,7 @@ class NomaUiTest {
         title.assertIsDisplayed().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertEquals(2, layouts.single().lineCount)
         assertFalse(layouts.single().isLineEllipsized(1))
+        assertEquals(note.title.length, layouts.single().getLineEnd(1, visibleEnd = true))
         compose.onNodeWithTag("noma_note_actions_${note.id}")
             .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).assertIsDisplayed()
     }
