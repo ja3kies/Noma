@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.activity.ComponentActivity
@@ -30,6 +32,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.performScrollTo
@@ -2039,7 +2042,7 @@ class NomaUiTest {
             SemanticsProperties.TextSelectionRange, androidx.compose.ui.text.TextRange(8, 11)))
         compose.onNodeWithTag("noma_editor_find_replace").performClick()
         compose.onNodeWithTag("noma_replace_input").performTextInput("X")
-        compose.onNodeWithTag("noma_replace_first").performClick()
+        compose.onNodeWithTag("noma_replace_first").performScrollTo().performClick()
         compose.waitUntil(10_000) { model.active.value?.body == "cat one X" }
     }
 
@@ -2052,12 +2055,43 @@ class NomaUiTest {
         compose.onNodeWithTag("noma_editor_find_replace").performClick()
         compose.onNodeWithTag("noma_find_input").performTextInput("café")
         compose.onNodeWithTag("noma_replace_input").performTextInput("tea")
-        compose.onNodeWithTag("noma_replace_all").assertIsEnabled().performClick()
+        compose.onNodeWithTag("noma_replace_all").performScrollTo().assertIsEnabled().performClick()
         compose.waitUntil(10_000) {
             model.active.value?.body == "tea and tea"
         }
         compose.onNodeWithTag("noma_find_result_count").assertExists()
         compose.onNodeWithTag("noma_find_replace_close").performClick()
+    }
+
+    @Test fun findReplaceActionsStayReachableWithLargeText() {
+        val original = Note("find-large-text", "Draft", "cat one cat", false, 1L, 1L)
+        val repo = FakeRepository(listOf(original))
+        val model = NotesViewModel(repo, NotesService(repo))
+        compose.setContent {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides
+                    androidx.compose.ui.unit.Density(density.density, 2f)
+            ) { NomaTheme { NomaApp(model) } }
+        }
+        compose.runOnIdle { model.openNote(original) }
+        compose.onNodeWithTag("noma_editor_find_replace").performClick()
+        compose.onNodeWithTag("noma_find_input")
+            .performTouchInput { click() }
+            .performTextInput("cat")
+        compose.onNodeWithTag("noma_replace_input").performScrollTo().performTextInput("fox")
+
+        val inScroll = hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollBy))
+        val close = compose.onNodeWithTag("noma_find_replace_close")
+        close.assert(!inScroll).assertIsDisplayed()
+        compose.onNodeWithTag("noma_replace_first").assert(inScroll)
+            .performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        compose.waitUntil(10_000) { model.active.value?.body == "fox one cat" }
+        compose.onNodeWithTag("noma_replace_all").assert(inScroll)
+            .performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        compose.waitUntil(10_000) { model.active.value?.body == "fox one fox" }
+        close.assertIsDisplayed().performClick()
+        compose.onNodeWithTag("noma_find_input").assertDoesNotExist()
     }
 
     @Test fun editorFindAndReplaceRejectsAbsentTerms() {

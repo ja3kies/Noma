@@ -1886,6 +1886,8 @@ private fun NoteEditorScreen(
             onDismissRequest = { findReplaceOpen = false },
             title = { Text(stringResource(R.string.find_replace)) },
             text = {
+                // Keep replacement actions reachable even when the IME leaves
+                // only a short viewport. Dismissal stays outside the scroll.
                 Column(Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(NomaSpacing.small)) {
                     LaunchedEffect(Unit) { findFocus.requestFocus() }
@@ -1905,7 +1907,7 @@ private fun NoteEditorScreen(
                         label = { Text(stringResource(R.string.replacement_text)) },
                         modifier = Modifier.fillMaxWidth().testTag("noma_replace_input")
                     )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         TextButton(onClick = { navigate(true) }, enabled = matches > 0,
                             modifier = Modifier.testTag("noma_find_previous")) {
                             Text(stringResource(R.string.previous_match))
@@ -1923,14 +1925,6 @@ private fun NoteEditorScreen(
                         modifier = Modifier.testTag("noma_find_result_count")
                             .semantics { liveRegion = LiveRegionMode.Polite }
                     )
-                }
-            },
-            confirmButton = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(NomaSpacing.tiny)
-                ) {
                     TextButton(
                         enabled = matches > 0,
                         onClick = {
@@ -1962,7 +1956,7 @@ private fun NoteEditorScreen(
                     ) { Text(stringResource(R.string.replace_all)) }
                 }
             },
-            dismissButton = {
+            confirmButton = {
                 TextButton(
                     onClick = { findReplaceOpen = false },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
