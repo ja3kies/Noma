@@ -22,6 +22,7 @@
     <string name="note_actions">Actions sur la note</string>
     <string name="pin_note">Épingler la note</string>
     <string name="unpin_note">Désépingler la note</string>
+    <string name="capture_options">Options de création</string>
     <string name="new_note">Nouvelle note</string>
     <string name="delete_note">Supprimer</string>
     <string name="delete_confirm_title">Supprimer cette note ?</string>

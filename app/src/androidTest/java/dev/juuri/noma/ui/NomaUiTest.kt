@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -608,6 +609,26 @@ class NomaUiTest {
         }
     }
 
+    @Test fun libraryCardSeparatesPreviewFromItsActionsWithoutRepeatingInferredTitle() {
+        val note = Note("preview-footer", "", "Réunion\nLundi matin\nConfirmer la salle", false, 1L, 2L)
+        val repo = FakeRepository(listOf(note))
+        val model = NotesViewModel(repo, NotesService(repo))
+        compose.setContent {
+            androidx.compose.foundation.layout.Box(Modifier.width(360.dp)) {
+                NomaTheme { NomaApp(model) }
+            }
+        }
+        compose.onAllNodesWithText("Réunion", useUnmergedTree = true).assertCountEquals(1)
+        val preview = compose.onNodeWithText("Lundi matin\nConfirmer la salle", useUnmergedTree = true)
+            .assertIsDisplayed()
+        val actions = compose.onNodeWithTag("noma_note_actions_${note.id}")
+            .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).assertIsDisplayed()
+        assertTrue(preview.fetchSemanticsNode().boundsInRoot.bottom <= actions.fetchSemanticsNode().boundsInRoot.top)
+        actions.performClick()
+        compose.onNodeWithText("Archive note").assertExists()
+        compose.runOnIdle { assertEquals(null, model.active.value) }
+    }
+
     @Test fun enlargedNoteTitleWrapsWithoutHidingItsDistinguishingWords() {
         val note = Note("large-card-title", "Budget du projet : lundi", "Prévoir les dépenses.", true, 1L, 2L)
         val repo = FakeRepository(listOf(note))
@@ -788,6 +809,59 @@ class NomaUiTest {
         compose.waitUntilAtLeastOneExists(hasTestTag("noma_note_list"))
         compose.onNodeWithTag("noma_search").performTextInput("Weekend")
         compose.onNodeWithText("Weekend plan").assertExists()
+    }
+
+    @Test fun holdingCaptureOffersRealActionsWithoutCreatingAnEmptyNote() {
+        val repo = FakeRepository()
+        val model = NotesViewModel(repo, NotesService(repo))
+        compose.setContent { NomaTheme { NomaApp(model) } }
+
+        compose.onNodeWithTag("noma_new_note").performTouchInput { longClick() }
+        compose.onNodeWithTag("noma_capture_options").assertIsDisplayed()
+        compose.onNodeWithTag("noma_capture_import").assertHeightIsAtLeast(48.dp).assertIsEnabled()
+        compose.onNodeWithText("Import TXT / Markdown").assertIsDisplayed()
+        compose.runOnIdle {
+            assertTrue((repo.notes.value as NotesSnapshot.Ready).entries.isEmpty())
+        }
+        savePremiumScreenshot("10-quick-capture")
+        compose.onNodeWithTag("noma_capture_blank").assertHeightIsAtLeast(48.dp).performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("noma_title_input"))
+        compose.onNodeWithTag("noma_capture_options").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(1, (repo.notes.value as NotesSnapshot.Ready).entries.size) }
+    }
+
+    @Test fun captureImportReusesTheAndroidTextPickerWithoutCreatingANote() {
+        val repo = FakeRepository()
+        val model = NotesViewModel(repo, NotesService(repo))
+        var request: android.content.Intent? = null
+        val owner = object : androidx.activity.result.ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : androidx.activity.result.ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: androidx.activity.result.contract.ActivityResultContract<I, O>,
+                    input: I,
+                    options: androidx.core.app.ActivityOptionsCompat?
+                ) {
+                    request = contract.createIntent(compose.activity, input)
+                    dispatchResult(requestCode, android.app.Activity.RESULT_CANCELED, null)
+                }
+            }
+        }
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.activity.compose.LocalActivityResultRegistryOwner provides owner
+            ) { NomaTheme { NomaApp(model) } }
+        }
+        // Exercise the named semantics action available to accessibility services.
+        compose.onNodeWithTag("noma_new_note").performSemanticsAction(SemanticsActions.OnLongClick)
+        compose.onNodeWithTag("noma_capture_import").performClick()
+        compose.onNodeWithTag("noma_capture_options").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(android.content.Intent.ACTION_OPEN_DOCUMENT, request?.action)
+            assertTrue(request?.getStringArrayExtra(android.content.Intent.EXTRA_MIME_TYPES)
+                .orEmpty().contains("text/markdown"))
+            assertTrue((repo.notes.value as NotesSnapshot.Ready).entries.isEmpty())
+        }
     }
 
     @Test fun slowNoteCreationShowsProgressAndBlocksRepeatedTaps() {

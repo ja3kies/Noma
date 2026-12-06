@@ -22,6 +22,7 @@
     <string name="note_actions">Note actions</string>
     <string name="pin_note">Pin note</string>
     <string name="unpin_note">Unpin note</string>
+    <string name="capture_options">Capture options</string>
     <string name="new_note">New note</string>
     <string name="delete_note">Delete</string>
     <string name="delete_confirm_title">Delete this note?</string>

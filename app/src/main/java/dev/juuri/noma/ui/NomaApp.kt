@@ -25,6 +25,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.background
@@ -95,14 +96,13 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ripple
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -158,7 +158,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
@@ -575,6 +574,7 @@ private fun NotesListScreen(
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var showAppearance by rememberSaveable { mutableStateOf(false) }
     var showWidgetStyles by rememberSaveable { mutableStateOf(false) }
+    var showCaptureOptions by rememberSaveable { mutableStateOf(false) }
 
     deleting?.let { note ->
         DeleteConfirmation(
@@ -616,6 +616,16 @@ private fun NotesListScreen(
     val newNoteLabel = stringResource(R.string.new_note)
     val creatingNoteLabel = stringResource(R.string.creating_note)
     val creatingOrCapturing = creating || capturingShare
+    fun finishSearchInteraction() {
+        focusManager.clearFocus()
+        searchKeyboard?.hide()
+        sortMenuExpanded = false
+    }
+    fun captureNote() {
+        if (creatingOrCapturing) return
+        finishSearchInteraction()
+        viewModel.createNote()
+    }
     val fabInteractionSource = remember { MutableInteractionSource() }
     val fabPressed by fabInteractionSource.collectIsPressedAsState()
     val fabScale by animateFloatAsState(
@@ -665,7 +675,6 @@ private fun NotesListScreen(
                     .padding(horizontal = NomaSpacing.comfortable, vertical = NomaSpacing.small),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Keep recovery reachable even while the keyboard obscures the list.
                 // Keep recovery reachable even while the keyboard obscures the list.
                 if (snapshot is NotesSnapshot.Ready &&
                     filteredNotes.isNullOrEmpty() &&
@@ -787,46 +796,46 @@ private fun NotesListScreen(
                     // Capture stays available with a search keyboard open.
                     // Busy and storage-not-ready cases preserve existing safeguards.
                     if (snapshot is NotesSnapshot.Ready) {
-                        FloatingActionButton(
-                            onClick = {
-                                if (!creatingOrCapturing) {
-                                    focusManager.clearFocus()
-                                    searchKeyboard?.hide()
-                                    sortMenuExpanded = false
-                                    viewModel.createNote()
-                                }
-                            },
+                        Surface(
                             modifier = Modifier.size(if (imeVisible) 48.dp else 56.dp)
-                                .graphicsLayer { scaleX = fabScale; scaleY = fabScale }
-                                .testTag("noma_new_note")
-                                .semantics {
-                                    contentDescription = if (creatingOrCapturing) creatingNoteLabel
-                                        else newNoteLabel
-                                    if (creatingOrCapturing) disabled()
-                                },
+                                .graphicsLayer { scaleX = fabScale; scaleY = fabScale },
                             shape = CircleShape,
-                            containerColor = if (creatingOrCapturing)
-                                MaterialTheme.colorScheme.surfaceVariant
-                            else MaterialTheme.colorScheme.primary,
-                            contentColor = if (creatingOrCapturing)
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            else MaterialTheme.colorScheme.onPrimary,
-                            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp),
-                            interactionSource = fabInteractionSource
+                            color = if (creatingOrCapturing) MaterialTheme.colorScheme.surfaceVariant
+                                else MaterialTheme.colorScheme.primary,
+                            contentColor = if (creatingOrCapturing) MaterialTheme.colorScheme.onSurfaceVariant
+                                else MaterialTheme.colorScheme.onPrimary,
+                            shadowElevation = 3.dp
                         ) {
-                            if (creatingOrCapturing) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp)
-                                        .testTag("noma_creation_spinner"),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    strokeWidth = 2.dp
-                                )
-                            } else {
-                                Icon(
-                                    Icons.Outlined.Add,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(25.dp)
-                                )
+                            Box(
+                                modifier = Modifier.fillMaxSize()
+                                    .testTag("noma_new_note")
+                                    .combinedClickable(
+                                        enabled = !creatingOrCapturing,
+                                        role = Role.Button,
+                                        interactionSource = fabInteractionSource,
+                                        indication = ripple(),
+                                        onClick = ::captureNote,
+                                        onLongClickLabel = stringResource(R.string.capture_options),
+                                        onLongClick = {
+                                            finishSearchInteraction()
+                                            showCaptureOptions = true
+                                        }
+                                    )
+                                    .semantics {
+                                        contentDescription = if (creatingOrCapturing) creatingNoteLabel
+                                            else newNoteLabel
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (creatingOrCapturing) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp).testTag("noma_creation_spinner"),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
+                                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(25.dp))
+                                }
                             }
                         }
                     }
@@ -884,6 +893,9 @@ private fun NotesListScreen(
                         onImport = viewModel::importNotesAwait,
                         snapshotForExport = viewModel::snapshotForExport,
                         canExport = editorSaveState == EditorSaveState.Saved && navigationEnabled,
+                        showCaptureOptions = showCaptureOptions,
+                        onDismissCaptureOptions = { showCaptureOptions = false },
+                        onNewNote = ::captureNote,
                         onMessage = { message ->
                             portableScope.launch { snackbar.showSnackbar(message) }
                         }
@@ -1430,8 +1442,17 @@ private fun NoteCard(
     val localeKey = LocalConfiguration.current.locales.toLanguageTags()
     val editedTimestamp = remember(note.updatedAt, localeKey) { formatEdited(note.updatedAt) }
     val pinnedBadgeVisible = note.isPinned && !note.isArchived
-    val relevantPreview = remember(note.id, note.title, note.body, query) {
-        NoteSearch.matchingPreview(note, query)
+    val relevantPreview = remember(note.title, note.body, query) {
+        if (query.isNotBlank()) NoteSearch.matchingPreview(note, query)
+        else note.body.lineSequence()
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+            .drop(if (note.title.isBlank()) 1 else 0)
+            .take(2)
+            .joinToString("\n") { line ->
+                if (line.length <= 160) line
+                else line.take(160).trimEnd { Character.isHighSurrogate(it) } + "…"
+            }
     }
     val cardColor by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer
@@ -1445,102 +1466,104 @@ private fun NoteCard(
         animationSpec = tween(NomaMotion.standard),
         label = "nomaCardSelectionBorder"
     )
-    val cornerRadius = 16.dp
-    val cardElevation = 0.dp
     Card(
         onClick = onOpen,
         enabled = navigationEnabled,
         modifier = modifier.fillMaxWidth()
             .testTag("noma_note_${note.id}")
             .semantics { this.selected = selected },
-        shape = RoundedCornerShape(cornerRadius),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = cardColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = cardElevation),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         border = if (selected) BorderStroke(1.dp, borderColor) else null
     ) {
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth()
-                .defaultMinSize(minHeight = 72.dp)
-                .padding(start = NomaSpacing.comfortable, top = NomaSpacing.small, end = NomaSpacing.tiny, bottom = NomaSpacing.small),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(start = NomaSpacing.comfortable, top = NomaSpacing.medium, end = NomaSpacing.tiny)
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = highlightMatches(title, query),
-                    maxLines = if (LocalDensity.current.fontScale >= 1.5f) 2 else 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                if (relevantPreview.isNotEmpty() &&
-                    (note.title.isNotBlank() || relevantPreview != note.displayTitle)) {
-                    Spacer(Modifier.height(NomaSpacing.tiny))
-                    Text(
-                        text = highlightMatches(relevantPreview, query),
-                        maxLines = if (query.isBlank()) 1 else 2,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            val textInset = Modifier.padding(end = NomaSpacing.medium)
+            Text(
+                text = highlightMatches(title, query),
+                modifier = textInset,
+                maxLines = if (LocalDensity.current.fontScale >= 1.5f) 2 else 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (relevantPreview.isNotEmpty() &&
+                (note.title.isNotBlank() || relevantPreview != note.displayTitle)) {
                 Spacer(Modifier.height(NomaSpacing.tiny))
                 Text(
-                    text = editedTimestamp,
-                    style = MaterialTheme.typography.labelSmall,
+                    text = highlightMatches(relevantPreview, query),
+                    modifier = textInset,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            if (pinnedBadgeVisible) {
-                Surface(
-                    modifier = Modifier.testTag("noma_card_pinned_badge"),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.secondaryContainer
-                ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = editedTimestamp,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (pinnedBadgeVisible) {
+                    Surface(
+                        modifier = Modifier.testTag("noma_card_pinned_badge"),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer
+                    ) {
+                        Icon(
+                            Icons.Outlined.PushPin,
+                            contentDescription = stringResource(R.string.pinned_note_indicator),
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(8.dp).size(16.dp)
+                        )
+                    }
+                }
+                if (note.isArchived) {
                     Icon(
-                        Icons.Outlined.PushPin,
-                        contentDescription = stringResource(R.string.pinned_note_indicator),
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(8.dp).size(16.dp)
+                        Icons.Outlined.Archive,
+                        contentDescription = stringResource(R.string.archived_section),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("noma_card_archived_badge")
+                            .padding(start = NomaSpacing.small).size(18.dp)
                     )
                 }
-            }
-            if (note.isArchived) {
-                Icon(
-                    Icons.Outlined.Archive,
-                    contentDescription = stringResource(R.string.archived_section),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("noma_card_archived_badge")
-                        .padding(start = NomaSpacing.small).size(18.dp)
-                )
-            }
-            Box {
-                IconButton(
-                    onClick = {
-                        if (navigationEnabled) {
-                            onMenuOpen()
-                            menuExpanded = true
-                        }
-                    },
-                    enabled = navigationEnabled,
-                    modifier = Modifier.defaultMinSize(minWidth = NomaSpacing.touchTarget, minHeight = NomaSpacing.touchTarget)
-                        .testTag("noma_note_actions_${note.id}")
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.noma_huge_more_horizontal),
-                        contentDescription = stringResource(R.string.note_actions_for, title)
+                Box {
+                    IconButton(
+                        onClick = {
+                            if (navigationEnabled) {
+                                onMenuOpen()
+                                menuExpanded = true
+                            }
+                        },
+                        enabled = navigationEnabled,
+                        modifier = Modifier.defaultMinSize(minWidth = NomaSpacing.touchTarget, minHeight = NomaSpacing.touchTarget)
+                            .testTag("noma_note_actions_${note.id}")
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.noma_huge_more_horizontal),
+                            contentDescription = stringResource(R.string.note_actions_for, title)
+                        )
+                    }
+                    NoteActionsMenu(
+                        expanded = menuExpanded,
+                        note = note,
+                        onDismiss = { menuExpanded = false },
+                        onPin = onPin,
+                        onArchive = onArchive,
+                        onDelete = onDelete,
+                        onShare = onShare,
+                        destructiveEnabled = actionsEnabled && navigationEnabled
                     )
                 }
-                NoteActionsMenu(
-                    expanded = menuExpanded,
-                    note = note,
-                    onDismiss = { menuExpanded = false },
-                    onPin = onPin,
-                    onArchive = onArchive,
-                    onDelete = onDelete,
-                    onShare = onShare,
-                    destructiveEnabled = actionsEnabled && navigationEnabled
-                )
             }
         }
     }

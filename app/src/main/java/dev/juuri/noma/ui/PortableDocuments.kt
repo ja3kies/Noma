@@ -7,6 +7,27 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.InsertDriveFile
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import dev.juuri.noma.ui.theme.NomaSpacing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ImportExport
 import androidx.compose.material3.Icon
@@ -41,7 +62,10 @@ internal fun PortableDocuments(
     onImport: suspend (List<Note>) -> Int,
     snapshotForExport: suspend () -> List<Note>,
     onMessage: (String) -> Unit,
-    canExport: Boolean = true
+    canExport: Boolean = true,
+    showCaptureOptions: Boolean = false,
+    onDismissCaptureOptions: () -> Unit = {},
+    onNewNote: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -159,6 +183,23 @@ internal fun PortableDocuments(
             }
         }
     }
+    fun openTextDocument() {
+        textImporter.launch(arrayOf("text/plain", "text/markdown", "text/x-markdown"))
+    }
+    if (showCaptureOptions) {
+        QuickCaptureSheet(
+            canImport = snapshot is NotesSnapshot.Ready && !busy,
+            onDismiss = onDismissCaptureOptions,
+            onNewNote = {
+                onDismissCaptureOptions()
+                onNewNote()
+            },
+            onImportText = {
+                onDismissCaptureOptions()
+                openTextDocument()
+            }
+        )
+    }
     Box {
         IconButton(
             onClick = { actionsExpanded = true },
@@ -194,7 +235,7 @@ internal fun PortableDocuments(
                 enabled = snapshot is NotesSnapshot.Ready && !busy,
                 onClick = {
                     actionsExpanded = false
-                    textImporter.launch(arrayOf("text/plain", "text/markdown", "text/x-markdown"))
+                    openTextDocument()
                 }
             )
             DropdownMenuItem(
@@ -304,5 +345,43 @@ internal fun PortableDocuments(
                 ) { Text(stringResource(R.string.cancel)) }
             }
         )
+    }
+}
+
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuickCaptureSheet(
+    canImport: Boolean,
+    onDismiss: () -> Unit,
+    onNewNote: () -> Unit,
+    onImportText: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.testTag("noma_capture_options")
+    ) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = NomaSpacing.medium)) {
+            Text(
+                stringResource(R.string.capture_options),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(horizontal = NomaSpacing.comfortable, vertical = NomaSpacing.small)
+                    .semantics { heading() }
+            )
+            ListItem(
+                modifier = Modifier.heightIn(min = 48.dp).testTag("noma_capture_blank")
+                    .clickable(role = Role.Button, onClick = onNewNote),
+                headlineContent = { Text(stringResource(R.string.new_note)) },
+                leadingContent = { Icon(Icons.Outlined.EditNote, contentDescription = null) }
+            )
+            ListItem(
+                modifier = Modifier.heightIn(min = 48.dp).testTag("noma_capture_import")
+                    .clickable(enabled = canImport, role = Role.Button, onClick = onImportText),
+                headlineContent = { Text(stringResource(R.string.portable_import_text)) },
+                leadingContent = { Icon(Icons.Outlined.InsertDriveFile, contentDescription = null) }
+            )
+        }
     }
 }
