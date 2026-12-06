@@ -126,7 +126,6 @@ class NomaUiTest {
         compose.onNodeWithText(note.title).performClick()
         val input = compose.onNodeWithTag("noma_body_input")
         val selection = TextRange(2, 9)
-        compose.onNodeWithTag("noma_editor_hide_keyboard").assertDoesNotExist()
         input.performClick().performTextInputSelection(selection)
         compose.onNodeWithTag("noma_editor_preview")
             .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()

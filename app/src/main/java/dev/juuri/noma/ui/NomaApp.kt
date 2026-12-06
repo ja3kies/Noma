@@ -1993,7 +1993,7 @@ private fun NoteEditorScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Surface(
-                    modifier = Modifier.widthIn(max = if (keyboardVisible) 256.dp else 192.dp).fillMaxWidth()
+                    modifier = Modifier.widthIn(max = 256.dp).fillMaxWidth()
                         .testTag("noma_editor_dock"),
                     shape = RoundedCornerShape(28.dp),
                     color = dockColor,
@@ -2033,15 +2033,14 @@ private fun NoteEditorScreen(
                             },
                             modifier = Modifier.testTag("noma_editor_bullet")
                         )
-                        if (keyboardVisible) {
-                            EditorToolButton(
-                                icon = R.drawable.noma_huge_arrow_left,
-                                iconModifier = Modifier.graphicsLayer(rotationZ = -90f),
-                                description = stringResource(R.string.hide_keyboard),
-                                onClick = { keyboard?.hide() },
-                                modifier = Modifier.testTag("noma_editor_hide_keyboard")
-                            )
-                        }
+                        EditorToolButton(
+                            icon = R.drawable.noma_huge_arrow_left,
+                            iconModifier = Modifier.graphicsLayer(rotationZ = -90f),
+                            description = stringResource(R.string.hide_keyboard),
+                            enabled = keyboardVisible,
+                            onClick = { keyboard?.hide() },
+                            modifier = Modifier.testTag("noma_editor_hide_keyboard")
+                        )
                     }
                 }
             }
