@@ -76,14 +76,14 @@ jobs:
       - name: Enable KVM for Android emulator
         run: |
           if test -e /dev/kvm; then sudo chmod a+rw /dev/kvm; fi
-      # The Google APIs system image occasionally arrives as a corrupt ZIP
+      # SDK system images occasionally arrive as corrupt ZIPs
       # on hosted runners. Preinstall with bounded retries so a transient
       # SDK mirror failure does not masquerade as an app-test failure.
       - name: Preinstall Android emulator system image with retries
         shell: bash
         run: |
           set -euo pipefail
-          package='system-images;android-35;google_apis;x86_64'
+          package='system-images;android-35;default;x86_64'
           for attempt in 1 2 3; do
             if sdkmanager --install "$package"; then
               exit 0
@@ -95,19 +95,41 @@ jobs:
           done
           echo "::error::Android SDK image installation failed after 3 attempts"
           exit 1
+      - name: Prepare the AOSP keyboard fixture
+        shell: bash
+        run: |
+          cat >"$RUNNER_TEMP/noma-device-tests.sh" <<'BASH'
+          set -euo pipefail
+          out=app/build/reports/editor-snapshots
+          mkdir -p "$out"
+          trap 'status=$?; if (( status != 0 )); then adb shell dumpsys input_method > "$out/input-method.txt" 2>&1 || true; adb logcat -d -b crash -t 200 > "$out/emulator-crash.txt" 2>&1 || true; fi; exit "$status"' EXIT
+          adb shell settings put secure show_ime_with_hard_keyboard 1
+          ime="$(adb shell ime list -a -s | tr -d '\r' | grep -Fx 'com.android.inputmethod.latin/.LatinIME' || true)"
+          if [[ -z "$ime" ]]; then
+            ime="$(adb shell ime list -a -s | tr -d '\r' | grep -Fx 'com.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME')"
+          fi
+          adb shell ime enable "$ime"
+          adb shell ime set "$ime"
+          test "$(adb shell settings get secure default_input_method | tr -d '\r')" = "$ime"
+          gradle --no-daemon :app:connectedDebugAndroidTest
+          for name in 01-editor-light 02-editor-ime 03-editor-save-failure 04-editor-dark 05-editor-large-font 06-editor-large-font-failure 07-library-light 08-appearance-ink 09-widget-appearance 10-quick-capture; do
+            adb pull "/sdcard/Pictures/NomaEditor/$name.png" "$out/$name.png" >/dev/null
+            test "$(file -b --mime-type "$out/$name.png")" = image/png
+          done
+          BASH
       - name: Run Android device and UI instrumentation
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           arch: x86_64
-          target: google_apis
+          target: default
           profile: pixel_6
           disable-animations: true
           # The Gradle test task uninstalls the target package on completion:
           # run-as would emit "unknown package" instead of a PNG. Screenshots
           # are published by the instrumentation test into shared MediaStore.
           # Check the *file signature*, not just a nonzero byte count.
-          script: 'adb shell settings put secure show_ime_with_hard_keyboard 1 && adb shell ime list -s && adb shell settings get secure default_input_method && gradle --no-daemon :app:connectedDebugAndroidTest && mkdir -p app/build/reports/editor-snapshots && for name in 01-editor-light 02-editor-ime 03-editor-save-failure 04-editor-dark 05-editor-large-font 06-editor-large-font-failure 07-library-light 08-appearance-ink 09-widget-appearance 10-quick-capture; do adb pull "/sdcard/Pictures/NomaEditor/$name.png" "app/build/reports/editor-snapshots/$name.png" >/dev/null && test "$(file -b --mime-type "app/build/reports/editor-snapshots/$name.png")" = "image/png" || exit 1; done'
+          script: bash "$RUNNER_TEMP/noma-device-tests.sh"
       - name: Upload instrumentation diagnostics
         if: always()
         uses: actions/upload-artifact@v4
