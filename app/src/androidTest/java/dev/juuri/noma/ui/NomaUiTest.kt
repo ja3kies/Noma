@@ -1905,6 +1905,59 @@ class NomaUiTest {
         compose.onNodeWithTag("noma_search_pill").assertIsDisplayed()
     }
 
+    @Test fun archivedMatchRecoveryKeepsTheQueryAndOpensTheRightNote() {
+        val note = Note("hidden-match", "Travel", "Réunion lundi", false, 1L, 2L, isArchived = true)
+        val model = FakeRepository(listOf(note)).let { NotesViewModel(it, NotesService(it)) }
+        model.onQueryChange("reunion")
+        compose.setContent { NomaTheme { NomaApp(model) } }
+
+        compose.onNodeWithTag("noma_search_archives").assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithTag("noma_search_archives").assertDoesNotExist()
+        compose.onNodeWithTag("noma_note_hidden-match").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("noma_body_input").assertIsDisplayed()
+        compose.onNodeWithTag("noma_editor_back").performClick()
+        compose.onNodeWithTag("noma_note_hidden-match").assertIsDisplayed()
+        compose.runOnIdle {
+            assertTrue(model.archivedOnly.value)
+            assertEquals("reunion", model.query.value)
+        }
+    }
+
+    @Test fun archiveRecoveryIsNotOfferedWhenThereAreNoMatchingArchivedNotes() {
+        val note = Note("archived", "Travel", "Réunion lundi", false, 1L, 2L, isArchived = true)
+        val model = FakeRepository(listOf(note)).let { NotesViewModel(it, NotesService(it)) }
+        model.onQueryChange("mardi")
+        compose.setContent { NomaTheme { NomaApp(model) } }
+        compose.onNodeWithTag("noma_search_archives").assertDoesNotExist()
+        compose.onNodeWithTag("noma_clear_filters").assertIsDisplayed()
+    }
+
+    @Test fun hidingWritingToolsKeepsTheDraftAndItsSaveFailureVisible() {
+        val note = Note("quiet", "Quiet writing", "Original body", false, 1L, 2L)
+        val repo = FakeRepository(listOf(note))
+        val model = NotesViewModel(repo, NotesService(repo))
+        compose.setContent { NomaTheme { NomaApp(model) } }
+        compose.onNodeWithTag("noma_note_quiet").performClick()
+        compose.onNodeWithTag("noma_editor_dock").assertIsDisplayed()
+        compose.onNodeWithTag("noma_editor_actions").performClick()
+        compose.onNodeWithTag("noma_hide_editor_tools").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("noma_editor_dock").assertDoesNotExist()
+
+        repo.failWrites = true
+        compose.runOnIdle { model.changeBody("Unfinished change") }
+        compose.waitUntil(5_000) { model.saveState.value is EditorSaveState.Failed }
+        compose.onNodeWithTag("noma_editor_save_bar").assertIsDisplayed()
+        compose.onNodeWithTag("noma_show_editor_tools").assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithTag("noma_editor_dock").assertIsDisplayed()
+        compose.onNodeWithTag("noma_editor_save_bar").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals("Unfinished change", model.active.value?.body)
+            assertEquals("Original body", (repo.notes.value as NotesSnapshot.Ready).entries.single().body)
+        }
+    }
+
     @Test fun broadeningEmptyScopedSearchKeepsQueryAndShowsMatchingNotes() {
         val notes = listOf(Note("active", "Grocery list", "Oats", false, 1L, 2L))
         val repo = FakeRepository(notes)

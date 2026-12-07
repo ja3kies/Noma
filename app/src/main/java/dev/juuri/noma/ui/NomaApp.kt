@@ -96,6 +96,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -537,6 +538,14 @@ private fun NotesListScreen(
             viewModel.visible(state.entries, query, pinnedOnly, archivedOnly, sort)
         }
     }
+    val hasArchiveMatches = remember(snapshot, query, pinnedOnly, archivedOnly, filteredNotes) {
+        val notes = (snapshot as? NotesSnapshot.Ready)?.entries.orEmpty()
+        if (pinnedOnly || archivedOnly || !filteredNotes.isNullOrEmpty()) false
+        else {
+            val words = NoteSearch.terms(query)
+            words.isNotEmpty() && notes.any { it.isArchived && NoteSearch.matches(it, words) }
+        }
+    }
     val listState = rememberLazyListState()
     // Limit recompositions while the user drags through long notebooks.
     val isDeepInList by remember(listState) {
@@ -684,6 +693,24 @@ private fun NotesListScreen(
                     .padding(horizontal = NomaSpacing.comfortable, vertical = NomaSpacing.small),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                // Preserve the typed query when the notes are in a different scope.
+                // Keep the action on the keyboard-side toolbar, reachable on compact screens.
+                if (hasArchiveMatches) {
+                    FilledTonalButton(
+                        onClick = {
+                            sortMenuExpanded = false
+                            focusManager.clearFocus()
+                            searchKeyboard?.hide()
+                            viewModel.toggleArchiveView()
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = NomaSpacing.touchTarget)
+                            .testTag("noma_search_archives")
+                    ) {
+                        Icon(Icons.Outlined.Archive, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(NomaSpacing.small))
+                        Text(stringResource(R.string.search_archive_matches), textAlign = TextAlign.Center)
+                    }
+                }
                 // Keep recovery reachable even while the keyboard obscures the list.
                 if (snapshot is NotesSnapshot.Ready &&
                     filteredNotes.isNullOrEmpty() &&
@@ -1092,6 +1119,7 @@ private fun NotesListScreen(
                             Text(
                                 stringResource(
                                     when {
+                                        hasArchiveMatches -> R.string.search_no_active_results
                                         query.isNotBlank() || pinnedOnly -> R.string.no_results_detail
                                         archivedOnly -> R.string.empty_archive_detail
                                         else -> R.string.empty_detail
@@ -1588,9 +1616,17 @@ private fun NoteActionsMenu(
     onDelete: () -> Unit,
     onShare: () -> Unit,
     showPinAction: Boolean = true,
-    destructiveEnabled: Boolean = true
+    destructiveEnabled: Boolean = true,
+    onHideEditorTools: (() -> Unit)? = null
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        if (onHideEditorTools != null) {
+            DropdownMenuItem(
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("noma_hide_editor_tools"),
+                text = { Text(stringResource(R.string.editor_hide_tools)) },
+                onClick = { onDismiss(); onHideEditorTools() }
+            )
+        }
         // An archived note is not shown in the pinned section. Do not offer
         // a pin action that appears to have no visible effect.
         if (showPinAction && !note.isArchived) {
@@ -1675,6 +1711,7 @@ private fun NoteEditorScreen(
     expanded: Boolean
 ) {
     var previewOpen by rememberSaveable(note.id) { mutableStateOf(false) }
+    var editorToolsHidden by rememberSaveable(note.id) { mutableStateOf(false) }
     var confirmDelete by rememberSaveable(note.id) { mutableStateOf(false) }
     var menuExpanded by remember(note.id) { mutableStateOf(false) }
     var confirmDiscard by rememberSaveable(note.id) { mutableStateOf(false) }
@@ -2005,68 +2042,72 @@ private fun NoteEditorScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(snackbar, modifier = Modifier.testTag("noma_editor_snackbar")) },
         bottomBar = {
-            // The floating dock follows the keyboard; it never takes the width
-            // of the writing canvas or competes with the editable text.
-            val dockColor by animateColorAsState(
-                targetValue = if (keyboardVisible) MaterialTheme.colorScheme.surfaceContainerHigh
-                    else MaterialTheme.colorScheme.surfaceContainer,
-                animationSpec = tween(NomaMotion.quick),
-                label = "nomaEditorDockSurface"
-            )
-            Box(
-                modifier = Modifier.fillMaxWidth().imePadding().navigationBarsPadding()
-                    .padding(horizontal = NomaSpacing.comfortable, vertical = NomaSpacing.small),
-                contentAlignment = Alignment.Center
-            ) {
-                Surface(
-                    modifier = Modifier.widthIn(max = 256.dp).fillMaxWidth()
-                        .testTag("noma_editor_dock"),
-                    shape = RoundedCornerShape(28.dp),
-                    color = dockColor,
-                    tonalElevation = 2.dp,
-                    shadowElevation = 1.dp
+            // Keep the insets even with the writing dock hidden.
+            if (editorToolsHidden) {
+                Box(Modifier.fillMaxWidth().imePadding().navigationBarsPadding())
+            } else {
+                // The floating dock follows the keyboard without taking over the writing canvas.
+                val dockColor by animateColorAsState(
+                    targetValue = if (keyboardVisible) MaterialTheme.colorScheme.surfaceContainerHigh
+                        else MaterialTheme.colorScheme.surfaceContainer,
+                    animationSpec = tween(NomaMotion.quick),
+                    label = "nomaEditorDockSurface"
+                )
+                Box(
+                    modifier = Modifier.fillMaxWidth().imePadding().navigationBarsPadding()
+                        .padding(horizontal = NomaSpacing.comfortable, vertical = NomaSpacing.small),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth()
-                            .padding(horizontal = NomaSpacing.tiny)
-                            .testTag("noma_editor_toolbar"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceEvenly
+                    Surface(
+                        modifier = Modifier.widthIn(max = 256.dp).fillMaxWidth()
+                            .testTag("noma_editor_dock"),
+                        shape = RoundedCornerShape(28.dp),
+                        color = dockColor,
+                        tonalElevation = 2.dp,
+                        shadowElevation = 1.dp
                     ) {
-                        val exportScope = rememberCoroutineScope()
-                        PortableNoteExport(note, onMessage = { message ->
-                            exportScope.launch { snackbar.showSnackbar(message) }
-                        })
-                        EditorToolButton(
-                            icon = R.drawable.noma_huge_search,
-                            description = stringResource(R.string.find_replace),
-                            onClick = {
-                                menuExpanded = false
-                                findReplaceOpen = true
-                            },
-                            modifier = Modifier.testTag("noma_editor_find_replace")
-                        )
-                        EditorToolButton(
-                            icon = R.drawable.noma_huge_list,
-                            description = stringResource(R.string.toggle_bullet),
-                            onClick = {
-                                val edit = toggleBulletLine(currentBody)
-                                bodyValue = edit
-                                closeWhenSaved = false
-                                viewModel.changeBody(edit.text)
-                                bodyFocus.requestFocus()
-                                keyboard?.show()
-                            },
-                            modifier = Modifier.testTag("noma_editor_bullet")
-                        )
-                        EditorToolButton(
-                            icon = R.drawable.noma_huge_arrow_left,
-                            iconModifier = Modifier.graphicsLayer(rotationZ = -90f),
-                            description = stringResource(R.string.hide_keyboard),
-                            enabled = keyboardVisible,
-                            onClick = { keyboard?.hide() },
-                            modifier = Modifier.testTag("noma_editor_hide_keyboard")
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .padding(horizontal = NomaSpacing.tiny)
+                                .testTag("noma_editor_toolbar"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            val exportScope = rememberCoroutineScope()
+                            PortableNoteExport(note, onMessage = { message ->
+                                exportScope.launch { snackbar.showSnackbar(message) }
+                            })
+                            EditorToolButton(
+                                icon = R.drawable.noma_huge_search,
+                                description = stringResource(R.string.find_replace),
+                                onClick = {
+                                    menuExpanded = false
+                                    findReplaceOpen = true
+                                },
+                                modifier = Modifier.testTag("noma_editor_find_replace")
+                            )
+                            EditorToolButton(
+                                icon = R.drawable.noma_huge_list,
+                                description = stringResource(R.string.toggle_bullet),
+                                onClick = {
+                                    val edit = toggleBulletLine(currentBody)
+                                    bodyValue = edit
+                                    closeWhenSaved = false
+                                    viewModel.changeBody(edit.text)
+                                    bodyFocus.requestFocus()
+                                    keyboard?.show()
+                                },
+                                modifier = Modifier.testTag("noma_editor_bullet")
+                            )
+                            EditorToolButton(
+                                icon = R.drawable.noma_huge_arrow_left,
+                                iconModifier = Modifier.graphicsLayer(rotationZ = -90f),
+                                description = stringResource(R.string.hide_keyboard),
+                                enabled = keyboardVisible,
+                                onClick = { keyboard?.hide() },
+                                modifier = Modifier.testTag("noma_editor_hide_keyboard")
+                            )
+                        }
                     }
                 }
             }
@@ -2098,6 +2139,15 @@ private fun NoteEditorScreen(
                         }
                     },
                     actions = {
+                        if (editorToolsHidden) {
+                            TextButton(
+                                onClick = { editorToolsHidden = false },
+                                modifier = Modifier.defaultMinSize(minHeight = NomaSpacing.touchTarget)
+                                    .testTag("noma_show_editor_tools")
+                            ) {
+                                Text(stringResource(R.string.editor_show_tools))
+                            }
+                        }
                         if (currentBody.text.isNotBlank()) {
                             IconButton(
                                 onClick = { keyboard?.hide(); previewOpen = true },
@@ -2129,7 +2179,10 @@ private fun NoteEditorScreen(
                                 onArchive = { viewModel.toggleArchive(note) },
                                 onDelete = { confirmDelete = true },
                                 onShare = { shareNote(context, note) },
-                                destructiveEnabled = saveState == EditorSaveState.Saved
+                                destructiveEnabled = saveState == EditorSaveState.Saved,
+                                onHideEditorTools = if (editorToolsHidden) null else ({
+                                    editorToolsHidden = true
+                                })
                             )
                         }
                     }

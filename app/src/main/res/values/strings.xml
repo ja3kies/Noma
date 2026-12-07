@@ -191,4 +191,8 @@
     <string name="preview_updates_no_browser">No app could open the release page.</string>
     <string name="preview_updates_open">Open release</string>
     <string name="preview_updates_check">Check for updates</string>
+    <string name="search_archive_matches">See matching archived notes</string>
+    <string name="search_no_active_results">Nothing matched in active notes.</string>
+    <string name="editor_hide_tools">Hide writing tools</string>
+    <string name="editor_show_tools">Show tools</string>
 </resources>

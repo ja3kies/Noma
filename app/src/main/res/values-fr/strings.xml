@@ -191,4 +191,8 @@
     <string name="preview_updates_no_browser">Aucune application n’a pu ouvrir la page de téléchargement.</string>
     <string name="preview_updates_open">Ouvrir la version</string>
     <string name="preview_updates_check">Vérifier les mises à jour</string>
+    <string name="search_archive_matches">Voir les résultats dans les archives</string>
+    <string name="search_no_active_results">Aucun résultat dans les notes actives.</string>
+    <string name="editor_hide_tools">Masquer les outils d’écriture</string>
+    <string name="editor_show_tools">Afficher les outils</string>
 </resources>
