@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - fix/noma-signed-preview-updates
+      - preview/noma-cumulative-validation
+      - preview/noma-publication
   workflow_dispatch:
 
 permissions:
@@ -15,9 +17,11 @@ concurrency:
 
 jobs:
   signed-install:
-    if: github.event_name == 'push' || github.ref == 'refs/heads/preview/noma-publication'
+    if: >-
+      (github.event_name == 'push' && (github.ref == 'refs/heads/fix/noma-signed-preview-updates' || github.ref == 'refs/heads/preview/noma-cumulative-validation')) ||
+      (github.ref == 'refs/heads/preview/noma-publication' && vars.NOMA_PREVIEW_PUBLISH_ENABLED == 'true')
     environment:
-      name: ${{ github.event_name == 'workflow_dispatch' && 'noma-preview-signing' || 'noma-preview-validation' }}
+      name: ${{ (github.ref == 'refs/heads/preview/noma-publication' && vars.NOMA_PREVIEW_PUBLISH_ENABLED == 'true') && 'noma-preview-signing' || 'noma-preview-validation' }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     outputs:
@@ -45,6 +49,7 @@ jobs:
         id: build
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_BUILD: ${{ github.ref == 'refs/heads/preview/noma-publication' && vars.NOMA_PREVIEW_PUBLISH_ENABLED == 'true' }}
           KEY_BASE64: ${{ secrets.NOMA_PREVIEW_KEYSTORE_B64 }}
           NOMA_PREVIEW_STORE_PASSWORD: ${{ secrets.NOMA_PREVIEW_STORE_PASSWORD }}
           NOMA_PREVIEW_KEY_ALIAS: ${{ secrets.NOMA_PREVIEW_KEY_ALIAS }}
@@ -56,7 +61,7 @@ jobs:
           trap 'rm -f -- "$NOMA_PREVIEW_KEYSTORE"' EXIT
           umask 077
           mkdir -p preview-qa
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+          if [[ "$RELEASE_BUILD" == true ]]; then
             [[ "$GITHUB_REF_NAME" == preview/noma-publication ]]
             : "${KEY_BASE64:?}" "${NOMA_PREVIEW_STORE_PASSWORD:?}" "${NOMA_PREVIEW_KEY_ALIAS:?}" "${NOMA_PREVIEW_KEY_PASSWORD:?}"
             [[ "$RELEASE_CERT" =~ ^[0-9a-f]{64}$ ]]
@@ -64,7 +69,7 @@ jobs:
             previous="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq               '.[] | select(.prerelease and (.draft | not)) | .tag_name | select(test("^noma-preview-[1-9][0-9]{0,9}$"))' | sort -V | tail -n 1)"
           else
             # This throwaway key can validate Android's in-place upgrade, but
-            # a push run can never publish or upload an APK artifact.
+            # a validation run can never publish or upload an APK artifact.
             export NOMA_PREVIEW_STORE_PASSWORD=fixture-only NOMA_PREVIEW_KEY_PASSWORD=fixture-only NOMA_PREVIEW_KEY_ALIAS=fixture
             keytool -genkeypair -keystore "$NOMA_PREVIEW_KEYSTORE" -storetype PKCS12               -storepass "$NOMA_PREVIEW_STORE_PASSWORD" -alias "$NOMA_PREVIEW_KEY_ALIAS"               -keyalg RSA -keysize 2048 -validity 7 -dname CN=Noma-CI-Fixture
             previous=""
@@ -98,7 +103,7 @@ jobs:
           }
           old_cert="$(inspect preview-qa/previous.apk "$previous_code")"
           new_cert="$(inspect preview-qa/noma-preview.apk "$code")"
-          [[ "$old_cert" == "$new_cert" && ( "$GITHUB_EVENT_NAME" != workflow_dispatch || "$new_cert" == "$RELEASE_CERT" ) ]]
+          [[ "$old_cert" == "$new_cert" && ( "$RELEASE_BUILD" != true || "$new_cert" == "$RELEASE_CERT" ) ]]
           printf 'NOMA_OLD_CODE=%s\nNOMA_NEW_CODE=%s\n' "$previous_code" "$code" >> "$GITHUB_ENV"
           printf 'code=%s\ndigest=%s\n' "$code" "$(sha256sum preview-qa/noma-preview.apk | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - name: Run signed, real-note upgrade without uninstalling
@@ -110,7 +115,7 @@ jobs:
           disable-animations: true
           script: python3 scripts/verify-preview-upgrade.py preview-qa/previous.apk preview-qa/noma-preview.apk "$NOMA_OLD_CODE" "$NOMA_NEW_CODE"
       - name: Hand verified release candidate to publication job
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/preview/noma-publication'
+        if: github.ref == 'refs/heads/preview/noma-publication' && vars.NOMA_PREVIEW_PUBLISH_ENABLED == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: verified-noma-preview
@@ -120,7 +125,7 @@ jobs:
 
   publish:
     needs: signed-install
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/preview/noma-publication'
+    if: github.ref == 'refs/heads/preview/noma-publication' && vars.NOMA_PREVIEW_PUBLISH_ENABLED == 'true'
     permissions:
       contents: write
     runs-on: ubuntu-latest
