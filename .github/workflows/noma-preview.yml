@@ -1,0 +1,147 @@
+name: Noma signed Preview
+
+on:
+  push:
+    branches:
+      - fix/noma-signed-preview-updates
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: noma-preview-signing
+  cancel-in-progress: false
+
+jobs:
+  signed-install:
+    if: github.event_name == 'push' || github.ref == 'refs/heads/preview/noma-publication'
+    environment:
+      name: ${{ github.event_name == 'workflow_dispatch' && 'noma-preview-signing' || 'noma-preview-validation' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      code: ${{ steps.build.outputs.code }}
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+      - name: Install Android SDK and enable KVM
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Build and verify signed APKs
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY_BASE64: ${{ secrets.NOMA_PREVIEW_KEYSTORE_B64 }}
+          NOMA_PREVIEW_STORE_PASSWORD: ${{ secrets.NOMA_PREVIEW_STORE_PASSWORD }}
+          NOMA_PREVIEW_KEY_ALIAS: ${{ secrets.NOMA_PREVIEW_KEY_ALIAS }}
+          NOMA_PREVIEW_KEY_PASSWORD: ${{ secrets.NOMA_PREVIEW_KEY_PASSWORD }}
+          RELEASE_CERT: ${{ vars.NOMA_PREVIEW_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          export NOMA_PREVIEW_KEYSTORE="$RUNNER_TEMP/noma-preview-keystore.p12"
+          trap 'rm -f -- "$NOMA_PREVIEW_KEYSTORE"' EXIT
+          umask 077
+          mkdir -p preview-qa
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$GITHUB_REF_NAME" == preview/noma-publication ]]
+            : "${KEY_BASE64:?}" "${NOMA_PREVIEW_STORE_PASSWORD:?}" "${NOMA_PREVIEW_KEY_ALIAS:?}" "${NOMA_PREVIEW_KEY_PASSWORD:?}"
+            [[ "$RELEASE_CERT" =~ ^[0-9a-f]{64}$ ]]
+            printf '%s' "$KEY_BASE64" | base64 --decode > "$NOMA_PREVIEW_KEYSTORE"
+            previous="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq               '.[] | select(.prerelease and (.draft | not)) | .tag_name | select(test("^noma-preview-[1-9][0-9]{0,9}$"))' | sort -V | tail -n 1)"
+          else
+            # This throwaway key can validate Android's in-place upgrade, but
+            # a push run can never publish or upload an APK artifact.
+            export NOMA_PREVIEW_STORE_PASSWORD=fixture-only NOMA_PREVIEW_KEY_PASSWORD=fixture-only NOMA_PREVIEW_KEY_ALIAS=fixture
+            keytool -genkeypair -keystore "$NOMA_PREVIEW_KEYSTORE" -storetype PKCS12               -storepass "$NOMA_PREVIEW_STORE_PASSWORD" -alias "$NOMA_PREVIEW_KEY_ALIAS"               -keyalg RSA -keysize 2048 -validity 7 -dname CN=Noma-CI-Fixture
+            previous=""
+          fi
+          unset KEY_BASE64
+          code=$((1000 + GITHUB_RUN_NUMBER))
+          previous_code=$((code - 1))
+          if [[ -n "$previous" ]]; then
+            previous_code="${previous#noma-preview-}"
+            (( code > previous_code ))
+            gh release download "$previous" --repo "$GITHUB_REPOSITORY"               --pattern noma-preview.apk --output preview-qa/previous.apk
+          else
+            NOMA_PREVIEW_VERSION_CODE="$previous_code" gradle --no-daemon :app:assemblePreview
+            cp app/build/outputs/apk/preview/app-preview.apk preview-qa/previous.apk
+          fi
+          NOMA_PREVIEW_VERSION_CODE="$code" gradle --no-daemon :app:assemblePreview :app:lintPreview :app:testDebugUnitTest
+          cp app/build/outputs/apk/preview/app-preview.apk preview-qa/noma-preview.apk
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          inspect() {
+            local apk="$1" want="$2" badging cert
+            badging="$("$tools/aapt2" dump badging "$apk")" || return 1
+            grep -F "package: name='dev.juuri.noma.preview' versionCode='$want'" <<<"$badging" >&2 || return 1
+            grep -F "uses-permission: name='android.permission.INTERNET'" <<<"$badging" >&2 || return 1
+            if grep -Eq 'android.permission.REQUEST_INSTALL_PACKAGES|application-debuggable' <<<"$badging"; then
+              echo 'Preview must not self-install packages or be debuggable' >&2
+              return 1
+            fi
+            cert="$("$tools/apksigner" verify --print-certs "$apk"               | sed -n 's/^Signer #[0-9][0-9]* certificate SHA-256 digest: //p')" || return 1
+            [[ "$cert" =~ ^[0-9a-f]{64}$ ]] || return 1
+            printf '%s' "$cert"
+          }
+          old_cert="$(inspect preview-qa/previous.apk "$previous_code")"
+          new_cert="$(inspect preview-qa/noma-preview.apk "$code")"
+          [[ "$old_cert" == "$new_cert" && ( "$GITHUB_EVENT_NAME" != workflow_dispatch || "$new_cert" == "$RELEASE_CERT" ) ]]
+          printf 'NOMA_OLD_CODE=%s\nNOMA_NEW_CODE=%s\n' "$previous_code" "$code" >> "$GITHUB_ENV"
+          printf 'code=%s\ndigest=%s\n' "$code" "$(sha256sum preview-qa/noma-preview.apk | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Run signed, real-note upgrade without uninstalling
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: python3 scripts/verify-preview-upgrade.py preview-qa/previous.apk preview-qa/noma-preview.apk "$NOMA_OLD_CODE" "$NOMA_NEW_CODE"
+      - name: Hand verified release candidate to publication job
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/preview/noma-publication'
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-noma-preview
+          path: preview-qa/noma-preview.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: signed-install
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/preview/noma-publication'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-noma-preview
+      - name: Publish the verified APK only as a prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODE: ${{ needs.signed-install.outputs.code }}
+          DIGEST: ${{ needs.signed-install.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "$CODE" =~ ^[1-9][0-9]{0,9}$ && "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          test "$GITHUB_SHA" = "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)"
+          printf '%s  %s\n' "$DIGEST" noma-preview.apk | sha256sum -c
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq             '.[] | select(.prerelease and (.draft | not)) | .tag_name | select(test("^noma-preview-[1-9][0-9]{0,9}$"))' | sort -V | tail -n 1)"
+          [[ -z "$latest" ]] || (( CODE > "${latest#noma-preview-}" ))
+          tag="noma-preview-$CODE"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"             --title "Noma Preview $CODE" --draft --prerelease --latest=false             --notes "Preview signée. À la première installation, garde ton ancienne Noma et utilise la sauvegarde JSON pour transférer tes notes."
+          gh release upload "$tag" noma-preview.apk --repo "$GITHUB_REPOSITORY"
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq             ".[] | select(.tag_name == \"$tag\" and .draft and .prerelease) | .assets[] | select(.name == \"noma-preview.apk\" and .state == \"uploaded\") | .digest"             | grep -Fx "sha256:$DIGEST"
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false

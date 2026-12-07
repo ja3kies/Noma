@@ -179,4 +179,16 @@
     <string name="match_position">%1$d sur %2$d</string>
     <string name="markdown_preview">Aperçu</string>
     <string name="search_active_notes">Chercher dans les notes actives</string>
+    <string name="preview_updates_title">Mises à jour</string>
+    <string name="preview_updates_installed">Installée : %1$s · Build %2$d</string>
+    <string name="preview_updates_intro">Noma contacte GitHub uniquement quand tu vérifies les mises à jour. Aucune note n’est envoyée.</string>
+    <string name="preview_updates_checking">Recherche d’une Preview…</string>
+    <string name="preview_updates_current">Ta Preview est à jour.</string>
+    <string name="preview_updates_empty">Aucune Preview n’est encore publiée.</string>
+    <string name="preview_updates_error">Vérification impossible. Vérifie ta connexion et réessaie.</string>
+    <string name="preview_updates_available">La Preview %1$d est disponible.</string>
+    <string name="preview_updates_install">Ouvre la version, télécharge noma-preview.apk et confirme dans l’installateur Android. Garde Noma installée.</string>
+    <string name="preview_updates_no_browser">Aucune application n’a pu ouvrir la page de téléchargement.</string>
+    <string name="preview_updates_open">Ouvrir la version</string>
+    <string name="preview_updates_check">Vérifier les mises à jour</string>
 </resources>

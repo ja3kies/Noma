@@ -175,6 +175,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.testTag
+import dev.juuri.noma.BuildConfig
 import dev.juuri.noma.R
 import dev.juuri.noma.capture.NomaWidgetStyle
 import dev.juuri.noma.domain.Note
@@ -573,6 +574,7 @@ private fun NotesListScreen(
     var deleting by remember { mutableStateOf<Note?>(null) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var showAppearance by rememberSaveable { mutableStateOf(false) }
+    var showPreviewUpdates by rememberSaveable { mutableStateOf(false) }
     var showWidgetStyles by rememberSaveable { mutableStateOf(false) }
     var showCaptureOptions by rememberSaveable { mutableStateOf(false) }
 
@@ -600,8 +602,15 @@ private fun NotesListScreen(
             onWidgetStyles = {
                 showAppearance = false
                 showWidgetStyles = true
-            }
+            },
+            onPreviewUpdates = if (BuildConfig.BUILD_TYPE == "preview") ({
+                showAppearance = false
+                showPreviewUpdates = true
+            }) else null
         )
+    }
+    if (showPreviewUpdates && BuildConfig.BUILD_TYPE == "preview") {
+        PreviewUpdatesDialog(onClose = { showPreviewUpdates = false; showAppearance = true })
     }
     if (showWidgetStyles) {
         WidgetStyleDialog(
@@ -2387,7 +2396,8 @@ private fun AppearanceDialog(
     onAccentSelect: (NomaAccent) -> Unit,
     onSelect: (NomaAppearance) -> Unit,
     onDismiss: () -> Unit,
-    onWidgetStyles: () -> Unit
+    onWidgetStyles: () -> Unit,
+    onPreviewUpdates: (() -> Unit)?
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -2416,6 +2426,12 @@ private fun AppearanceDialog(
                         .padding(NomaSpacing.comfortable),
                     verticalArrangement = Arrangement.spacedBy(NomaSpacing.medium)
                 ) {
+                    if (onPreviewUpdates != null) {
+                        OutlinedButton(onClick = onPreviewUpdates,
+                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = NomaSpacing.touchTarget)) {
+                            Text(stringResource(R.string.preview_updates_title))
+                        }
+                    }
                     Text(stringResource(R.string.theme_family_title), style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.semantics { heading() })
                     BoxWithConstraints(Modifier.fillMaxWidth()) {

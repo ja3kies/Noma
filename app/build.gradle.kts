@@ -4,6 +4,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val previewCode = providers.environmentVariable("NOMA_PREVIEW_VERSION_CODE")
+    .map { it.toInt().also { code -> require(code in 3..2_100_000_000) } }
+val previewKey = providers.environmentVariable("NOMA_PREVIEW_KEYSTORE")
+
 android {
     namespace = "dev.juuri.noma"
     compileSdk = 36
@@ -17,6 +21,15 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (previewKey.isPresent) create("nomaPreview") {
+            storeFile = file(previewKey.get())
+            storePassword = providers.environmentVariable("NOMA_PREVIEW_STORE_PASSWORD").get()
+            keyAlias = providers.environmentVariable("NOMA_PREVIEW_KEY_ALIAS").get()
+            keyPassword = providers.environmentVariable("NOMA_PREVIEW_KEY_PASSWORD").get()
+        }
+    }
+
     buildTypes {
         debug {
             // CI-generated debug keys are ephemeral. Install this preview alongside
@@ -28,18 +41,34 @@ android {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        create("preview") {
+            initWith(getByName("release"))
+            // Existing CI previews used a different, ephemeral key. Never replace them.
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+            signingConfig = signingConfigs.findByName("nomaPreview")
+            matchingFallbacks += "release"
+        }
     }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+    }
+}
+
+androidComponents.onVariants(androidComponents.selector().withBuildType("preview")) { variant ->
+    variant.outputs.forEach { output ->
+        output.versionCode.set(previewCode.orElse(3))
     }
 }
 
