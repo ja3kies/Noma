@@ -61,14 +61,17 @@ class SqlitePersistenceTest {
     }
 
     @Test fun databaseRejectsImpossibleNoteAndRollsBackPriorInsert() = runBlocking {
-        val repository = SqliteNotesRepository(context, testDb)
         val allowed = Note("valid", "Should be rolled back", "", false, 1L, 2L)
         val bad = allowed.copy(id = "bad", title = "x".repeat(3000))
-        // Verify rollback via a SQL-triggered failure rather than encoding restrictions.
-        NotesOpenHelper(context, testDb).writableDatabase.execSQL(
-            "CREATE TRIGGER fail_bad BEFORE INSERT ON notes " +
-                "WHEN NEW.id = 'bad' BEGIN SELECT RAISE(ABORT, 'forced import failure'); END"
-        )
+        // Seed the database before the repository starts its asynchronous refresh.
+        // Two separate helpers opening a brand-new database race to create its tables.
+        NotesOpenHelper(context, testDb).use { setup ->
+            setup.writableDatabase.execSQL(
+                "CREATE TRIGGER fail_bad BEFORE INSERT ON notes " +
+                    "WHEN NEW.id = 'bad' BEGIN SELECT RAISE(ABORT, 'forced import failure'); END"
+            )
+        }
+        val repository = SqliteNotesRepository(context, testDb)
         try {
             repository.importMissing(listOf(allowed, bad))
             fail("Expected transactional failure")
